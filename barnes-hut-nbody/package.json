@@ -1,0 +1,9 @@
+{
+  "name": "barnes-hut-nbody",
+  "version": "1.0.0",
+  "description": "2D N-body gravity simulator with a Barnes-Hut quadtree, plus an interactive explainer site",
+  "main": "src/nbody.js",
+  "scripts": { "test": "node test/test.js", "start": "python3 -m http.server 8000" },
+  "license": "MIT",
+  "homepage": "https://aidenj2019.github.io/barnes-hut-nbody/"
+}
