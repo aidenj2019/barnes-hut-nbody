@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Barnes–Hut N-body Gravity Simulator — live, with the math</title>
+<meta name="description" content="A live N-body gravity simulator in your browser, accelerated with a Barnes–Hut quadtree, with interactive demos and the math explained from scratch.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>Barnes–Hut N-body gravity simulator</h1>
+  <p>Thousands of stars, each pulling on every other one, simulated live in your browser. A <b>quadtree</b> turns an impossibly slow
+    calculation (every body against every body) into a fast one, and everything below is interactive, with the math explained from scratch.</p>
+  <div class="links">
+    <a class="btn" href="https://github.com/aidenj2019/barnes-hut-nbody">View source on GitHub</a>
+    <a class="btn" href="#how">How it works ↓</a>
+  </div>
+</header>
+
+<div class="sim-wrap">
+  <div class="stage">
+    <canvas id="sim" tabindex="0" aria-label="Live N-body simulation. Drag to pan, scroll to zoom."></canvas>
+    <div class="hud" id="hud"></div>
+    <div class="hint" id="hint">drag to pan · scroll to zoom</div>
+    <div class="legend-sim" id="legendSim">
+      <i style="background:#fff;border-radius:50%"></i>probe body &nbsp;
+      <i style="background:rgba(45,212,160,.5);border:1px solid #2dd4a0"></i>cell used as one lump &nbsp;
+      <i style="background:#f2c14e;border-radius:50%"></i>body used individually
+    </div>
+  </div>
+
+  <div class="controls">
+    <div>
+      <label for="preset">Scenario</label>
+      <select id="preset" style="width:100%">
+        <option value="galaxy">Spiral galaxy</option>
+        <option value="collision">Two galaxies colliding</option>
+        <option value="cold">Cold collapse (cluster falls in on itself)</option>
+        <option value="eight">Figure-eight (3 bodies)</option>
+      </select>
+    </div>
+    <div><label for="n">Bodies <span class="val" id="nVal"></span></label><input id="n" type="range" min="100" max="20000" step="100" value="2500"></div>
+    <div><label for="theta">Opening angle θ <span class="val" id="thetaVal"></span></label><input id="theta" type="range" min="0" max="1.5" step="0.05" value="0.7"></div>
+    <div><label for="eps">Softening ε <span class="val" id="epsVal"></span></label><input id="eps" type="range" min="0" max="0.2" step="0.005" value="0.05"></div>
+    <div><label for="dt">Time step dt <span class="val" id="dtVal"></span></label><input id="dt" type="range" min="0.001" max="0.02" step="0.0005" value="0.005"></div>
+    <div><label for="steps">Steps per frame <span class="val" id="stepsVal"></span></label><input id="steps" type="range" min="1" max="10" step="1" value="2"></div>
+    <div class="checks">
+      <label><input type="checkbox" id="tree"> Show quadtree</label>
+      <label><input type="checkbox" id="com"> Show cell centers of mass</label>
+      <label><input type="checkbox" id="probe"> Probe a body (click one)</label>
+      <label><input type="checkbox" id="brute"> Exact brute force <span style="color:var(--muted)">(O(N²), try with 5,000+)</span></label>
+      <label><input type="checkbox" id="trails"> Trails</label>
+      <button id="pause" class="primary" style="margin-left:auto">Pause</button>
+      <button id="restart">Restart</button>
+    </div>
+  </div>
+</div>
+
+<main id="how">
+  <nav class="toc" aria-label="Sections">
+    <a href="#s1">1 · The physics</a><a href="#s2">2 · The wall</a><a href="#s3">3 · Lumps</a><a href="#s4">4 · Quadtree</a>
+    <a href="#s5">5 · How far is far?</a><a href="#s6">6 · The algorithm</a><a href="#s7">7 · Speed</a><a href="#s8">8 · Accuracy</a>
+    <a href="#s9">9 · Time stepping</a><a href="#s10">10 · Softening</a><a href="#s11">11 · Galaxy setup</a><a href="#s12">12 · The code</a>
+  </nav>
+
+  <section id="s1">
+    <h2><span class="num">1</span>The physics: everything pulls on everything</h2>
+    <p class="lead">Newton's law of gravity says any two bodies attract each other with a force that gets weaker with the square of the distance between them.</p>
+    <div class="eq"><i>F</i> = <i>G</i> <span class="frac"><span><i>m</i><sub>1</sub> <i>m</i><sub>2</sub></span><span><i>r</i><sup>2</sup></span></span></div>
+    <p class="legendline"><i>m</i><sub>1</sub>, <i>m</i><sub>2</sub> are the two masses, <i>r</i> the distance between them, <i>G</i> a constant that sets the strength of gravity (we use units where <i>G</i> = 1).</p>
+    <p>A body's acceleration is the force on it divided by its own mass, so its own mass cancels out. With many bodies we add up the pull from each of the others. Bold letters are <em>vectors</em> (an arrow with a direction, here in 2D: an x part and a y part). The unit direction toward body <i>j</i> is its offset divided by its length, which is why the length appears cubed below:</p>
+    <div class="eq"><b class="vec">a</b><sub><i>i</i></sub> = <i>G</i>
+      <span class="sum"><small>&nbsp;</small><span class="big">∑</span><small><i>j</i> ≠ <i>i</i></small></span>
+      <span class="frac"><span><i>m<sub>j</sub></i> ( <b class="vec">r</b><sub><i>j</i></sub> − <b class="vec">r</b><sub><i>i</i></sub> )</span><span>| <b class="vec">r</b><sub><i>j</i></sub> − <b class="vec">r</b><sub><i>i</i></sub> |<sup>3</sup></span></span></div>
+    <p class="legendline">The acceleration of body <i>i</i> is the sum, over every other body <i>j</i>, of <i>j</i>'s mass times the arrow pointing to it, scaled down with distance.</p>
+    <p>A simulation then repeats a simple loop, thousands of times: <b>(1)</b> work out every body's acceleration, <b>(2)</b> use it to update each body's velocity, <b>(3)</b> use the velocity to move it a tiny step <i>dt</i> forward in time. Step (1) is where almost all the time goes, and it's what Barnes–Hut speeds up.</p>
+  </section>
+
+  <section id="s2">
+    <h2><span class="num">2</span>The wall: the number of pairs explodes</h2>
+    <p>For <i>N</i> bodies there are <span class="m"><i>N</i>(<i>N</i>−1)/2</span> distinct pairs, and each one needs a force calculation every single time step. Doubling the number of stars makes the work <em>four times</em> bigger. Suppose a computer can do a billion pair-forces per second:</p>
+    <table class="simple">
+      <thead><tr><th>Bodies N</th><th>Pairs per step</th><th>Time per step</th></tr></thead>
+      <tbody>
+        <tr><td>1,000</td><td>500 thousand</td><td>0.5 ms</td></tr>
+        <tr><td>10,000</td><td>50 million</td><td>50 ms</td></tr>
+        <tr><td>100,000</td><td>5 billion</td><td>5 seconds</td></tr>
+        <tr><td>1,000,000</td><td>500 billion</td><td>8 minutes</td></tr>
+        <tr><td>100 billion (a real galaxy)</td><td>5 × 10<sup>21</sup></td><td>about 160,000 years</td></tr>
+      </tbody>
+    </table>
+    <p>And a simulation needs thousands to millions of steps. Computer scientists write this cost as <b>O(N²)</b> ("order N squared"): how the work grows as <i>N</i> grows, ignoring constants. We want something closer to <b>O(N log N)</b>, which for a million bodies is about 20 million operations instead of 500 billion.</p>
+  </section>
+
+  <section id="s3">
+    <h2><span class="num">3</span>The big idea: far-away crowds look like one lump</h2>
+    <p class="lead">You don't compute the pull of each of the 10<sup>50</sup> atoms in the Moon on you separately; from far away the whole Moon pulls as if it were a single point.</p>
+    <p>That point is the group's <b>center of mass</b>: the average position of the group's bodies, where each body counts in proportion to its mass (a heavier body drags the average toward itself).</p>
+    <div class="eq"><b class="vec">R</b> = <span class="frac"><span><span class="sum"><small>&nbsp;</small><span class="big">∑</span><small><i>k</i></small></span> <i>m<sub>k</sub></i> <b class="vec">r</b><sub><i>k</i></sub></span><span><i>M</i></span></span>
+      <span style="margin:0 .6em">where</span> <i>M</i> = <span class="sum"><small>&nbsp;</small><span class="big">∑</span><small><i>k</i></small></span> <i>m<sub>k</sub></i></div>
+    <p class="legendline">Sum over every body <i>k</i> in the group. <i>M</i> is the group's total mass, <b class="vec">R</b> its center of mass.</p>
+    <p><b>The approximation:</b> the pull of the whole group on a distant body is ≈ the pull of one body of mass <i>M</i> sitting at <b class="vec">R</b>. It's not exact (the group has a size and a shape), but it gets better the farther away you are compared to the group's size. Quantifying "far compared to its size" is section 5.</p>
+    <div class="callout">Handy fact for the code: you can maintain the center of mass as you add bodies one at a time. If a group has mass <i>M</i> at <b class="vec">R</b> and you add a body of mass <i>m</i> at <b class="vec">r</b>:
+      <div class="eq" style="font-size:20px;margin-bottom:0"><b class="vec">R</b><sub>new</sub> = <span class="frac"><span><i>M</i> <b class="vec">R</b> + <i>m</i> <b class="vec">r</b></span><span><i>M</i> + <i>m</i></span></span> <span style="margin:0 .6em">,</span> <i>M</i><sub>new</sub> = <i>M</i> + <i>m</i></div>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2><span class="num">4</span>Grouping automatically: the quadtree</h2>
+    <p>Which bodies should be lumped together? We need a scheme that works for any arrangement and adapts to crowding. The <b>quadtree</b> does it with one rule:</p>
+    <ol>
+      <li>Put a big square around all the bodies.</li>
+      <li>If a square holds more than one body, cut it into <b>four</b> equal squares (quadrants) and sort the bodies into them.</li>
+      <li>Repeat on any new square that still holds two or more bodies. Stop when every square holds at most one.</li>
+    </ol>
+    <p>Crowded regions get cut into many tiny squares; empty space is never cut. Each square (a <b>cell</b>) is a node in a <em>tree</em>: the big square is the root, and every cut square has up to four children. Every cell also stores the <b>total mass</b> and <b>center of mass</b> of everything inside it (section 3), so each cell is a ready-made "lump". Bodies are inserted one by one, and the totals along the path are updated using the incremental formula above. Building the tree costs about <i>N</i> log <i>N</i> steps, because a tree over <i>N</i> bodies is roughly log<sub>4</sub><i>N</i> levels deep (each level cuts the cell width in half).</p>
+
+    <div class="demo">
+      <div class="toolbar">
+        <button id="tdCluster">3 clusters</button><button id="tdRandom">40 random</button><button id="tdClear">Clear</button>
+        <label for="tdTheta">θ <input id="tdTheta" type="range" min="0" max="1.5" step="0.05" value="0.7"><span class="val" id="tdThetaVal">0.70</span></label>
+        <label><input type="checkbox" id="tdCom" checked> centers of mass (◇)</label>
+      </div>
+      <canvas id="treeDemo" aria-label="Interactive quadtree demo: click to add bodies, move the pointer to move the target"></canvas>
+      <div class="readout" id="tdReadout"></div>
+    </div>
+    <div class="callout try"><b class="k">Try it:</b> <b>click</b> anywhere to add a body and watch the squares split. Each blue square is a tree cell. The ◇ marks show the center of mass of every cell holding two or more bodies (the large white ◇ is the root, all bodies together). <b>Move the pointer</b> to move the white target, and keep reading, because that target is what the next section explains.</div>
+  </section>
+
+  <section id="s5">
+    <h2><span class="num">5</span>How far is "far enough"? The opening angle θ</h2>
+    <p>Say the white target wants to know the pull from a cell. Let <i>s</i> be the cell's width and <i>d</i> the distance from the target to the cell's center of mass. The ratio <i>s</i>/<i>d</i> is how big the cell <em>looks</em> from the target: roughly the angle it covers in your field of view. A small angle means a tight, distant clump, which is safe to treat as a point. The Barnes–Hut rule is:</p>
+    <div class="eq"><span class="frac"><span><i>s</i></span><span><i>d</i></span></span> &lt; θ <span style="margin:0 .8em;font-size:16px;color:var(--muted)">⇒ use the whole cell as one lump</span></div>
+    <p class="legendline">otherwise "open" the cell and look at its four children instead (each half the size, so each looks smaller).</p>
+    <p>θ ("theta") is the single accuracy knob. <b>θ = 0</b> never lumps anything, so the answer is exact (and slow, no better than brute force). Larger θ lumps more, which is faster but sloppier. Typical values are 0.5 to 1.</p>
+    <p><b>Why is the error small?</b> Replacing a group by its center of mass gets the "average" pull right. What it misses is the group's shape: bodies on the near side pull slightly harder, bodies on the far side slightly less. Because the center of mass is chosen so these lopsided effects cancel to first order, the leftover error shrinks roughly like (<i>s</i>/<i>d</i>)². That matches what we measure in section 8: halving θ cuts the error to roughly a quarter.</p>
+    <div class="callout try"><b class="k">Try it:</b> in the demo above, drag θ to 0 (every body is used individually: the target feels <i>N</i> terms) then to 1.5 (few, big lumps). <span style="color:var(--lump)">Green squares</span> are cells treated as a single lump, <span style="color:var(--single)">yellow rings</span> are bodies used individually, and <span style="color:#f09a6b">dashed orange squares</span> are cells that were too close, so they were opened.</div>
+  </section>
+
+  <section id="s6">
+    <h2><span class="num">6</span>The whole algorithm</h2>
+    <p>To get the acceleration of one body, start at the root of the tree and apply the rule recursively:</p>
+<pre><code>acceleration_on(body, cell):
+    if cell is empty:                       return 0
+    if cell has exactly one body:           return exact pull of that body (skip if it is `body` itself)
+    s = width of cell
+    d = distance from body to the cell's center of mass
+    if s / d &lt; θ:                           return pull of (cell.mass at cell.center_of_mass)   # one lump
+    else:                                   return sum of acceleration_on(body, child) over the 4 children</code></pre>
+    <p>One time step is then: <b>rebuild the tree</b> from the bodies' new positions, <b>walk the tree once per body</b> to get all accelerations, and <b>advance</b> the bodies (section 9). The real implementation is in <code>src/nbody.js</code>; the traversal uses an explicit stack instead of recursion and compares <i>s</i>² to θ²<i>d</i>² so it never needs a square root:</p>
+<pre><code>const s = 2 * half[node];
+if (s * s &lt; th2 * d2) use = true;      // far enough: s/d &lt; theta, squared on both sides</code></pre>
+    <div class="callout try"><b class="k">Try it:</b> tick <b>Probe a body</b> in the simulation at the top and click any body. The probe lights up exactly which cells it uses. Near it you'll see lots of small yellow dots and tiny cells; far away, a few huge green lumps. Compare "probe uses" with "brute force would use" in the stats box.</div>
+  </section>
+
+  <section id="s7">
+    <h2><span class="num">7</span>How much faster? (measured in your browser)</h2>
+    <p><b>Why N log N?</b> Walking down the tree, a body can only be near a handful of cells at each level, because cells at one level all have the same width. A cell is only opened when it is closer than about <i>s</i>/θ, and only a bounded number of equal-size cells fit within that distance. Farther away, the cells at that level, and everything below them, are lumped. So each body touches roughly a constant number of cells per level (the constant grows as θ shrinks), over about log<sub>4</sub><i>N</i> levels:</p>
+    <div class="eq">work per body ≈ <i>c</i>(θ) · log<sub>4</sub> <i>N</i> <span style="margin:0 .6em">⇒</span> total work ≈ <i>c</i>(θ) · <i>N</i> log<sub>4</sub> <i>N</i></div>
+    <p>The chart below times both methods for growing <i>N</i> on a spiral galaxy. Both axes are logarithmic: on such axes a power law <i>N<sup>p</sup></i> is a straight line with slope <i>p</i>. Brute force should have slope ≈ 2; Barnes–Hut slightly above 1.</p>
+    <div class="chart-card">
+      <h4>Time to compute all gravitational forces once</h4>
+      <p class="sub">Measured live on this page, in your browser, on your machine. Barnes–Hut time includes rebuilding the tree. Brute force stops growing past the sizes where it would take seconds.</p>
+      <div id="benchChart"></div>
+      <div class="statrow" id="benchStats" style="display:none">
+        <div class="stat"><div class="big" id="benchSpeed"></div><div class="lab" id="benchSpeedLab"></div></div>
+        <div class="stat"><div class="big" id="benchSlopeB"></div><div class="lab">measured log–log slope, brute force (theory: 2)</div></div>
+        <div class="stat"><div class="big" id="benchSlopeH"></div><div class="lab">measured log–log slope, Barnes–Hut (theory: just above 1)</div></div>
+      </div>
+      <p style="margin:10px 0 0"><button id="benchRun">Run again</button></p>
+    </div>
+  </section>
+
+  <section id="s8">
+    <h2><span class="num">8</span>How wrong is it? The speed/accuracy dial</h2>
+    <p>We compared Barnes–Hut with the exact all-pairs answer on a 2,000-body galaxy. For each body, the error is the length of the difference between the two acceleration arrows, divided by the length of the exact one; the charts show the average over all bodies.</p>
+    <div class="grid2">
+      <div class="chart-card"><h4>Error grows with θ</h4><p class="sub">Average force error (%), log scale</p><div id="errChart"></div></div>
+      <div class="chart-card"><h4>Work shrinks with θ</h4><p class="sub">Force terms per body (brute force would need 1,999)</p><div id="workChart"></div></div>
+    </div>
+    <p>At the default θ = 0.7 each body uses about a hundred terms instead of 2,000 and the typical force is off by about 1% or less. That is small compared to other approximations already in a simulation like this (a few thousand "stars" standing in for billions, a finite time step, softening). Tighten θ to 0.3 and the error falls to about 0.1% at three times the work.</p>
+  </section>
+
+  <section id="s9">
+    <h2><span class="num">9</span>Moving the bodies: the leapfrog integrator</h2>
+    <p>Given accelerations, we need to advance positions and velocities by a small time <i>dt</i>. The most obvious rule (Euler's method: <span class="m"><i>v</i> ← <i>v</i> + <i>a dt</i></span>, then <span class="m"><i>x</i> ← <i>x</i> + <i>v dt</i></span>) has a nasty flaw: orbits slowly gain energy and spiral outward, so a planet would drift away from its star for purely numerical reasons.</p>
+    <p>We use <b>leapfrog</b> ("kick–drift–kick"), which interleaves updates so that the errors in successive steps cancel:</p>
+    <div class="eq" style="text-align:left;width:fit-content;max-width:100%;margin:18px auto">
+      <div><b class="vec">v</b> ← <b class="vec">v</b> + <b class="vec">a</b> · <i>dt</i>/2 <span style="color:var(--muted);font-size:15px;margin-left:1em">half "kick"</span></div>
+      <div><b class="vec">x</b> ← <b class="vec">x</b> + <b class="vec">v</b> · <i>dt</i> <span style="color:var(--muted);font-size:15px;margin-left:1em">full "drift"</span></div>
+      <div><b class="vec">a</b> ← gravity at the new positions <span style="color:var(--muted);font-size:15px;margin-left:1em">(the Barnes–Hut step)</span></div>
+      <div><b class="vec">v</b> ← <b class="vec">v</b> + <b class="vec">a</b> · <i>dt</i>/2 <span style="color:var(--muted);font-size:15px;margin-left:1em">second half "kick"</span></div>
+    </div>
+    <p>It is <em>second-order accurate</em> (halving <i>dt</i> makes the error four times smaller) and <em>symplectic</em>, a property which, loosely, means the energy error just wobbles up and down instead of growing without bound. You can see this on the page: the stats box shows the <b>energy drift</b>, how far the total energy</p>
+    <div class="eq"><i>E</i> = <span class="sum"><small>&nbsp;</small><span class="big">∑</span><small><i>i</i></small></span> ½ <i>m<sub>i</sub></i> |<b class="vec">v</b><sub><i>i</i></sub>|<sup>2</sup> − <span class="sum"><small>&nbsp;</small><span class="big">∑</span><small><i>i</i> &lt; <i>j</i></small></span> <span class="frac"><span><i>G m<sub>i</sub> m<sub>j</sub></i></span><span><span class="rad"><span>√</span><span>| <b class="vec">r</b><sub><i>i</i></sub> − <b class="vec">r</b><sub><i>j</i></sub> |<sup>2</sup> + ε<sup>2</sup></span></span></span></span></div>
+    <p class="legendline">kinetic energy (motion) plus gravitational potential energy (a negative number: the "well" the bodies sit in)</p>
+    <p>has wandered since the start. In a perfect simulation it is constant. The test suite checks this on the classic "figure-eight" orbit, three equal masses chasing one another along an ∞ shape: after a full period the bodies return to within 10<sup>−4</sup> of where they started, and the energy never drifts more than 2 parts in 10 million. Try the <b>Figure-eight</b> scenario above.</p>
+    <p><b>Choosing dt:</b> it must be small compared to the shortest orbital time in the system (the fastest-moving bodies near the center), or those bodies are flung off. If you drag <b>dt</b> up in the galaxy, you'll see the energy drift climb, and eventually the center falls apart.</p>
+  </section>
+
+  <section id="s10">
+    <h2><span class="num">10</span>Softening: taming close encounters</h2>
+    <p>The force 1/<i>r</i>² blows up when two bodies get very close: a near-collision produces an enormous kick that no reasonable time step can resolve. Also, in a galaxy simulation each dot stands for millions of real stars, which are not point masses and wouldn't really collide. So we cap the force at short range by adding a small <b>softening length</b> ε to the distance:</p>
+    <div class="eq"><b class="vec">a</b><sub><i>i</i></sub> = <i>G</i>
+      <span class="sum"><small>&nbsp;</small><span class="big">∑</span><small><i>j</i> ≠ <i>i</i></small></span>
+      <span class="frac"><span><i>m<sub>j</sub></i> ( <b class="vec">r</b><sub><i>j</i></sub> − <b class="vec">r</b><sub><i>i</i></sub> )</span><span>( | <b class="vec">r</b><sub><i>j</i></sub> − <b class="vec">r</b><sub><i>i</i></sub> |<sup>2</sup> + ε<sup>2</sup> )<sup>3/2</sup></span></span></div>
+    <p>For distances much bigger than ε this is the ordinary law; for distances smaller than ε the pull fades smoothly to zero instead of exploding. (It is exactly the force from the softened potential in the energy formula above, so energy bookkeeping stays consistent.) Slide <b>ε</b> to 0 on the galaxy and watch bodies get slingshotted out; slide it up and the center blurs.</p>
+  </section>
+
+  <section id="s11">
+    <h2><span class="num">11</span>Starting conditions: building a stable galaxy</h2>
+    <p>If you scatter stars randomly and let go, they simply fall into the middle. To make a spinning galaxy, each star needs just enough sideways speed that its orbit is a circle: the center-seeking pull of gravity must equal the "centripetal" force an object needs to travel in a circle. Setting them equal gives the <b>circular velocity</b>:</p>
+    <div class="eq"><i>v</i><sub>circ</sub> = <span class="rad"><span>√</span><span><span class="frac"><span><i>G</i> <i>M</i>(&lt; <i>r</i>)</span><span><i>r</i></span></span></span></span></div>
+    <p class="legendline"><i>M</i>(&lt; <i>r</i>) is the total mass closer to the center than the star (a heavy central body plus the stars inside its radius), and the velocity points sideways, perpendicular to the line toward the center.</p>
+    <p>The code adds a ~3% random scatter and a softened version of this formula. Stars on circular orbits of a heavy center orbit faster the closer they are, which is why the galaxy winds up into spiral features. The <b>collision</b> scenario sends two such galaxies past each other, and the <b>cold collapse</b> starts a cluster at rest, so it falls inward, overshoots and bounces.</p>
+  </section>
+
+  <section id="s12">
+    <h2><span class="num">12</span>The code, limits, and where to go next</h2>
+    <table class="simple" style="text-align:left">
+      <tbody>
+        <tr><td><code>src/nbody.js</code></td><td style="text-align:left">The entire simulator, with no dependencies: <code>Quadtree</code>, <code>barnesHutAccel</code>, <code>bruteForceAccel</code>, <code>Simulation</code> (leapfrog, energy), and scenario generators. Runs in browser and Node.</td></tr>
+        <tr><td><code>assets/app.js</code></td><td style="text-align:left">The live canvas: drawing, pan/zoom, controls, probe mode.</td></tr>
+        <tr><td><code>assets/demos.js</code></td><td style="text-align:left">The interactive tree builder and the benchmark / accuracy charts on this page.</td></tr>
+        <tr><td><code>test/test.js</code></td><td style="text-align:left">Checks: tree totals are consistent; θ = 0 equals brute force; error falls with θ; work scales like <i>N</i> log <i>N</i>; energy and the figure-eight orbit are conserved. Run with <code>node test/test.js</code>.</td></tr>
+      </tbody>
+    </table>
+    <h3>Honest limitations</h3>
+    <p>It is 2D (a 3D version uses an <em>octree</em> with eight children per cell: the same idea). Bodies never merge or collide. The time step is fixed (serious codes give fast bodies smaller steps). The lump approximation is just the first term; stronger methods keep more terms per cell (the <em>fast multipole method</em> even groups the targets too, reaching O(<i>N</i>)). It runs on a single CPU thread, and the tree is rebuilt from scratch every step, which is simple and fast enough here.</p>
+  </section>
+</main>
+
+<footer>
+  Built with plain JavaScript, no libraries. <a href="https://github.com/aidenj2019/barnes-hut-nbody">Source on GitHub</a> · MIT license.<br>
+  Algorithm: J. Barnes &amp; P. Hut, "A hierarchical O(N log N) force-calculation algorithm", <i>Nature</i> 324, 446–449 (1986).
+</footer>
+
+<script src="src/nbody.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/demos.js"></script>
+</body>
+</html>
