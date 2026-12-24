@@ -4,8 +4,7 @@
   const NB = window.NBody;
   const $ = (id) => document.getElementById(id);
   const SVGNS = 'http://www.w3.org/2000/svg';
-  // Monochrome: identity is carried by line style, marker shape and direct labels, never by hue.
-  const C = { white: '#f0f0fa', soft: 'rgba(240,240,250,0.6)', grid: '#262628', axis: '#545457', text: '#f0f0fa', muted: 'rgba(240,240,250,0.62)' };
+  const C = { blue: '#338ced', orange: '#e76624', lump: '#2dd4a0', single: '#f2c14e', grid: '#222c44', axis: '#3a4766', text: '#cdd5e6', muted: '#8f9bb5' };
 
   /* ════════════════════════════════════════════════════════════════════
    *  A. Interactive tree builder (and opening-criterion explorer)
@@ -40,7 +39,7 @@
 
     function draw() {
       const n = pts.x.length;
-      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, S, S);
+      ctx.fillStyle = '#05070d'; ctx.fillRect(0, 0, S, S);
       tree.build(pts.x, pts.y, pts.m, n, BOUNDS);
       tree.interactions(target.x, target.y, theta, -1, cells, kinds, opened);
 
@@ -51,14 +50,14 @@
         if (kinds[k] === 1) {
           lumps++;
           const s = 2 * tree.half[c] * S, x0 = X(tree.cx[c] - tree.half[c]), y0 = Y(tree.cy[c] - tree.half[c]);
-          ctx.fillStyle = 'rgba(240,240,250,0.11)'; ctx.fillRect(x0, y0, s, s);
-          ctx.strokeStyle = 'rgba(240,240,250,0.95)'; ctx.lineWidth = 1.5 * dpr; ctx.strokeRect(x0, y0, s, s);
+          ctx.fillStyle = 'rgba(45,212,160,0.17)'; ctx.fillRect(x0, y0, s, s);
+          ctx.strokeStyle = 'rgba(45,212,160,0.9)'; ctx.lineWidth = 1.5 * dpr; ctx.strokeRect(x0, y0, s, s);
           const d = Math.hypot(tree.comx[c] - target.x, tree.comy[c] - target.y);
           if (d < dL) { dL = d; nearL = c; }
         } else singles++;
       }
       // cells that were too close and had to be opened
-      ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.strokeStyle = 'rgba(240,240,250,0.55)'; ctx.lineWidth = 1.2 * dpr;
+      ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.strokeStyle = 'rgba(240,154,107,0.55)'; ctx.lineWidth = 1.2 * dpr;
       for (const c of opened) {
         if (c === 0) continue;
         const s = 2 * tree.half[c] * S; ctx.strokeRect(X(tree.cx[c] - tree.half[c]), Y(tree.cy[c] - tree.half[c]), s, s);
@@ -68,7 +67,7 @@
       ctx.setLineDash([]);
 
       // all cells with bodies (the tree itself)
-      ctx.strokeStyle = 'rgba(240,240,250,0.2)'; ctx.lineWidth = 1 * dpr;
+      ctx.strokeStyle = 'rgba(74,146,230,0.5)'; ctx.lineWidth = 1 * dpr;
       ctx.beginPath();
       for (let i = 0; i < tree.count; i++) {
         if (tree.n[i] === 0) continue;
@@ -82,28 +81,28 @@
         for (let i = 0; i < tree.count; i++) {
           if (tree.n[i] < 2 || tree.body[i] !== -1) continue;
           const px = X(tree.comx[i]), py = Y(tree.comy[i]), r = (i === 0 ? 7 : 4.5) * dpr;
-          ctx.strokeStyle = i === 0 ? '#ffffff' : 'rgba(240,240,250,0.8)'; ctx.lineWidth = (i === 0 ? 2 : 1.2) * dpr;
+          ctx.strokeStyle = i === 0 ? '#ffffff' : 'rgba(45,212,160,0.95)'; ctx.lineWidth = 1.4 * dpr;
           ctx.beginPath(); ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py); ctx.closePath(); ctx.stroke();
         }
       }
 
       // bodies
       for (let i = 0; i < n; i++) {
-        ctx.fillStyle = '#f0f0fa'; ctx.beginPath(); ctx.arc(X(pts.x[i]), Y(pts.y[i]), 3 * dpr, 0, 7); ctx.fill();
+        ctx.fillStyle = '#e8ebf2'; ctx.beginPath(); ctx.arc(X(pts.x[i]), Y(pts.y[i]), 3.2 * dpr, 0, 7); ctx.fill();
       }
       for (let k = 0; k < cells.length; k++) if (kinds[k] === 0) {
         const c = cells[k];
-        ctx.strokeStyle = '#f0f0fa'; ctx.lineWidth = 1.6 * dpr; ctx.beginPath(); ctx.arc(X(tree.comx[c]), Y(tree.comy[c]), 7 * dpr, 0, 7); ctx.stroke();
+        ctx.strokeStyle = C.single; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.arc(X(tree.comx[c]), Y(tree.comy[c]), 6.5 * dpr, 0, 7); ctx.stroke();
       }
 
       // distance lines + labels
-      const label = (txt, px, py, col) => { ctx.font = `${13 * dpr}px Barlow, sans-serif`; ctx.fillStyle = '#000'; const w = ctx.measureText(txt).width; ctx.fillRect(px - 3 * dpr, py - 12 * dpr, w + 6 * dpr, 17 * dpr); ctx.fillStyle = col; ctx.fillText(txt, px, py); };
+      const label = (txt, px, py, col) => { ctx.font = `${13 * dpr}px ui-monospace, Menlo, monospace`; ctx.fillStyle = '#05070d'; const w = ctx.measureText(txt).width; ctx.fillRect(px - 3 * dpr, py - 12 * dpr, w + 6 * dpr, 17 * dpr); ctx.fillStyle = col; ctx.fillText(txt, px, py); };
       const line = (c, col) => {
         ctx.strokeStyle = col; ctx.lineWidth = 1.3 * dpr; ctx.setLineDash([2 * dpr, 4 * dpr]);
         ctx.beginPath(); ctx.moveTo(X(target.x), Y(target.y)); ctx.lineTo(X(tree.comx[c]), Y(tree.comy[c])); ctx.stroke(); ctx.setLineDash([]);
       };
-      if (nearL >= 0) { line(nearL, 'rgba(240,240,250,0.95)'); label('d', X((target.x + tree.comx[nearL]) / 2) + 4 * dpr, Y((target.y + tree.comy[nearL]) / 2) - 4 * dpr, '#f0f0fa'); }
-      if (nearO >= 0) line(nearO, 'rgba(240,240,250,0.45)');
+      if (nearL >= 0) { line(nearL, 'rgba(45,212,160,0.9)'); label('d', X((target.x + tree.comx[nearL]) / 2) + 4 * dpr, Y((target.y + tree.comy[nearL]) / 2) - 4 * dpr, '#2dd4a0'); }
+      if (nearO >= 0) line(nearO, 'rgba(240,154,107,0.8)');
 
       // the target point
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr;
@@ -111,15 +110,15 @@
       ctx.beginPath(); ctx.arc(tx, ty, r, 0, 7); ctx.moveTo(tx - r * 1.6, ty); ctx.lineTo(tx + r * 1.6, ty); ctx.moveTo(tx, ty - r * 1.6); ctx.lineTo(tx, ty + r * 1.6); ctx.stroke();
 
       // readout
-      let h = `<b>${n}</b> bodies in the box. The target (⊕) feels gravity from <b>${cells.length}</b> terms `;
-      h += `(<b>${lumps} lump${lumps === 1 ? '' : 's'}</b> + <b>${singles} single bod${singles === 1 ? 'y' : 'ies'}</b>) instead of ${n}.`;
+      let h = `<b>${n}</b> bodies in the box. The white target feels gravity from <b>${cells.length}</b> terms `;
+      h += `(<span class="ok">${lumps} lump${lumps === 1 ? '' : 's'}</span> + <span style="color:${C.single}">${singles} single bod${singles === 1 ? 'y' : 'ies'}</span>) instead of ${n}.`;
       if (nearL >= 0) {
         const s = 2 * tree.half[nearL];
-        h += `<br>Closest lump: width <i>s</i> = ${s.toFixed(3)}, distance <i>d</i> = ${dL.toFixed(3)} → <i>s</i>/<i>d</i> = <b>${(s / dL).toFixed(2)}</b> &lt; θ = ${theta.toFixed(2)} <span class="ok">✓ far enough: use as one lump</span>.`;
+        h += `<br>Closest lump: width <i>s</i> = ${s.toFixed(3)}, distance <i>d</i> = ${dL.toFixed(3)} → <i>s</i>/<i>d</i> = <b>${(s / dL).toFixed(2)}</b> &lt; θ = ${theta.toFixed(2)} <span class="ok">✓ far enough, use as one lump</span>.`;
       }
       if (nearO >= 0) {
         const s = 2 * tree.half[nearO];
-        h += `<br>Closest opened cell (dashed): <i>s</i>/<i>d</i> = <b>${(s / dO).toFixed(2)}</b> ≥ θ <span class="no">✗ too close: look inside it</span>.`;
+        h += `<br>Closest opened cell (dashed orange): <i>s</i>/<i>d</i> = <b>${(s / dO).toFixed(2)}</b> ≥ θ <span class="no">✗ too close, look inside it</span>.`;
       }
       readout.innerHTML = h;
     }
@@ -164,7 +163,7 @@
     const sum = document.createElement('summary'); sum.textContent = 'Show the numbers as a table'; det.appendChild(sum);
     const tbl = document.createElement('table'); tbl.className = 'simple'; det.appendChild(tbl); host.appendChild(det);
 
-    const Wd = 640, Hd = cfg.height || 330, m = { l: 92, r: cfg.rightPad || 20, t: 12, b: 48 };
+    const Wd = 640, Hd = cfg.height || 330, m = { l: 66, r: cfg.rightPad || 20, t: 12, b: 48 };
     const pw = Wd - m.l - m.r, ph = Hd - m.t - m.b;
     let series = [];
 
@@ -189,41 +188,37 @@
       yticks.forEach((v) => {
         const y = Y(v); if (y < m.t - 1 || y > m.t + ph + 1) return;
         el('line', { x1: m.l, x2: m.l + pw, y1: y, y2: y, stroke: C.grid, 'stroke-width': 1 }, svg);
-        el('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end', fill: C.muted, 'font-size': 11 }, svg, cfg.fmty(v));
+        el('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end', fill: C.muted, 'font-size': 12 }, svg, cfg.fmty(v));
       });
       cfg.xticks.forEach((v) => {
         const x = X(v); if (x < m.l - 1 || x > m.l + pw + 1) return;
         el('line', { x1: x, x2: x, y1: m.t + ph, y2: m.t + ph + 4, stroke: C.axis }, svg);
-        el('text', { x, y: m.t + ph + 18, 'text-anchor': 'middle', fill: C.muted, 'font-size': 11 }, svg, cfg.fmtx(v));
+        el('text', { x, y: m.t + ph + 18, 'text-anchor': 'middle', fill: C.muted, 'font-size': 12 }, svg, cfg.fmtx(v));
       });
       el('line', { x1: m.l, x2: m.l + pw, y1: m.t + ph, y2: m.t + ph, stroke: C.axis }, svg);
-      el('text', { x: m.l + pw / 2, y: Hd - 6, 'text-anchor': 'middle', fill: C.text, 'font-size': 11, 'letter-spacing': '0.1em' }, svg, cfg.xlabel.toUpperCase());
-      el('text', { x: 12, y: m.t + ph / 2, 'text-anchor': 'middle', fill: C.text, 'font-size': 10, 'letter-spacing': '0.1em', transform: `rotate(-90 12 ${m.t + ph / 2})` }, svg, cfg.ylabel.toUpperCase());
+      el('text', { x: m.l + pw / 2, y: Hd - 6, 'text-anchor': 'middle', fill: C.text, 'font-size': 13 }, svg, cfg.xlabel);
+      el('text', { x: 14, y: m.t + ph / 2, 'text-anchor': 'middle', fill: C.text, 'font-size': 13, transform: `rotate(-90 14 ${m.t + ph / 2})` }, svg, cfg.ylabel);
 
       if (cfg.vline) {
         const x = X(cfg.vline.x);
-        el('line', { x1: x, x2: x, y1: m.t, y2: m.t + ph, stroke: '#545457', 'stroke-dasharray': '4 4' }, svg);
-        el('text', { x: x + 5, y: m.t + 12, fill: C.muted, 'font-size': 11 }, svg, cfg.vline.label.toUpperCase());
+        el('line', { x1: x, x2: x, y1: m.t, y2: m.t + ph, stroke: '#6b7897', 'stroke-dasharray': '4 4' }, svg);
+        el('text', { x: x + 5, y: m.t + 12, fill: C.muted, 'font-size': 12 }, svg, cfg.vline.label);
       }
 
       // series: 2px lines, ≥8px markers with a surface ring, direct label at the end
       series.forEach((s) => {
         if (!s.pts.length) return;
         const d = s.pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
-        const path = el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
-        if (s.dash) path.setAttribute('stroke-dasharray', s.dash);
-        s.pts.forEach((p) => {
-          if (s.marker === 'square') el('rect', { x: X(p[0]) - 4, y: Y(p[1]) - 4, width: 8, height: 8, fill: s.color, stroke: '#000', 'stroke-width': 2 }, svg);
-          else el('circle', { cx: X(p[0]), cy: Y(p[1]), r: 4, fill: s.color, stroke: '#000', 'stroke-width': 2 }, svg);
-        });
+        el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+        s.pts.forEach((p) => el('circle', { cx: X(p[0]), cy: Y(p[1]), r: 4, fill: s.color, stroke: '#141a29', 'stroke-width': 2 }, svg));
         if (cfg.endLabels !== false) {
           const last = s.pts[s.pts.length - 1];
-          el('text', { x: X(last[0]) + 9, y: Y(last[1]) + 4, fill: C.text, 'font-size': 11, 'font-weight': 700, 'letter-spacing': '0.1em' }, svg, (s.short || s.name).toUpperCase());
+          el('text', { x: X(last[0]) + 9, y: Y(last[1]) + 4, fill: C.text, 'font-size': 12.5, 'font-weight': 600 }, svg, s.short || s.name);
         }
       });
 
       // hover: crosshair snapped to the nearest x, one tooltip listing every series
-      const cross = el('line', { y1: m.t, y2: m.t + ph, stroke: 'rgba(240,240,250,0.5)', 'stroke-width': 1, visibility: 'hidden' }, svg);
+      const cross = el('line', { y1: m.t, y2: m.t + ph, stroke: '#8f9bb5', 'stroke-width': 1, visibility: 'hidden' }, svg);
       const hit = el('rect', { x: m.l - 10, y: m.t, width: pw + 20, height: ph, fill: 'transparent', style: 'cursor:crosshair' }, svg);
       const allX = [...new Set(xs)].sort((a, b) => a - b);
       const show = (clientX) => {
@@ -236,7 +231,7 @@
         series.forEach((s) => {
           const p = s.pts.find((q) => q[0] === best); if (!p) return;
           const row = document.createElement('div'); row.className = 'r';
-          const k = document.createElement('span'); k.className = 'k'; k.style.borderTopColor = s.color; if (s.dash) k.style.borderTopStyle = 'dashed';
+          const k = document.createElement('span'); k.className = 'k'; k.style.background = s.color;
           const b = document.createElement('b'); b.textContent = cfg.fmtyTip(p[1]);
           const n = document.createElement('span'); n.style.color = C.muted; n.textContent = s.name;
           row.append(k, b, n); tip.appendChild(row);
@@ -263,7 +258,7 @@
 
     legend.innerHTML = '';
     if (cfg.series && cfg.series.length > 1) cfg.series.forEach((s) => {
-      const d = document.createElement('span'); const i = document.createElement('i'); i.style.borderTopColor = s.color; if (s.dash) i.className = 'dash';
+      const d = document.createElement('span'); const i = document.createElement('i'); i.style.background = s.color;
       d.appendChild(i); d.appendChild(document.createTextNode(s.name)); legend.appendChild(d);
     });
     return { set(s) { series = s; render(); }, status(t) { status.textContent = t; } };
@@ -288,18 +283,18 @@
   if (benchHost) {
     const chart = makeChart(benchHost, {
       title: 'Force computation time', aria: 'Time to compute all forces versus number of bodies, brute force against Barnes-Hut, both on log axes',
-      series: [{ name: 'Brute force (all pairs)', color: C.soft, dash: '6 5' }, { name: 'Barnes-Hut (θ = 0.7)', color: C.white }],
+      series: [{ name: 'Brute force (all pairs)', color: C.orange }, { name: 'Barnes-Hut (θ = 0.7)', color: C.blue }],
       xlog: true, ylog: true, xmin: 250, xmax: 64000, xlabel: 'Number of bodies (N)', ylabel: 'Time per force evaluation',
       xticks: [250, 500, 1000, 2000, 4000, 8000, 16000, 32000, 64000], fmtx: fmtInt, fmtxTip: (v) => v.toLocaleString('en-US'),
-      fmty: fmtTime, fmtyTip: fmtTime, rightPad: 130,
+      fmty: fmtTime, fmtyTip: fmtTime, rightPad: 120,
     });
     async function runBench() {
       if (benchRunning) return; benchRunning = true;
       const restore = window.__sim ? window.__sim.pause() : () => {};
       $('benchRun').disabled = true;
       const Ns = [250, 500, 1000, 2000, 4000, 8000, 16000, 32000, 64000];
-      const brute = { name: 'Brute force (all pairs)', short: 'brute force', color: C.soft, dash: '6 5', marker: 'square', pts: [] };
-      const bh = { name: 'Barnes-Hut (θ = 0.7)', short: 'Barnes-Hut', color: C.white, pts: [] };
+      const brute = { name: 'Brute force (all pairs)', short: 'brute force', color: C.orange, pts: [] };
+      const bh = { name: 'Barnes-Hut (θ = 0.7)', short: 'Barnes-Hut', color: C.blue, pts: [] };
       let lastBrute = 0;
       const warm = NB.presets.galaxy(500, { seed: 1 }); // warm up the JIT so the first points are honest
       { const ax = new Float64Array(500), ay = new Float64Array(500); NB.bruteForceAccel(Float64Array.from(warm.x), Float64Array.from(warm.y), Float64Array.from(warm.m), 500, 1, 0.05, ax, ay); }
@@ -348,7 +343,7 @@
       const ex = new Float64Array(N), ey = new Float64Array(N), bx = new Float64Array(N), by = new Float64Array(N);
       NB.bruteForceAccel(x, y, mm, N, 1, 0.05, ex, ey);
       const tree = new NB.Quadtree(N * 3).build(x, y, mm, N);
-      const e = { name: 'Mean error', color: C.white, pts: [] }, w = { name: 'Terms per body', color: C.white, pts: [] };
+      const e = { name: 'Mean error', color: C.blue, pts: [] }, w = { name: 'Terms per body', color: C.blue, pts: [] };
       for (const th of [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.25, 1.5]) {
         const work = NB.barnesHutAccel(tree, x, y, N, 1, th, 0.05, bx, by);
         let s = 0; for (let i = 0; i < N; i++) s += Math.hypot(bx[i] - ex[i], by[i] - ey[i]) / Math.hypot(ex[i], ey[i]);
